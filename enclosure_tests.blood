@@ -1,0 +1,600 @@
+/// Unit and soundness tests for `enclosure`.
+namespace enclosure
+
+priv fn rat(n: i64) -> rational.Rational {
+    rational.Rational.from_i64(n)
+}
+
+priv fn frac(num: i64, den: i64) -> rational.Rational {
+    rational.Rational.from_ratio(num, den) catch {
+        std.DivByZero {} => {
+            assert false
+            rational.Rational.zero()
+        }
+    }
+}
+
+priv fn iv(lo: i64, hi: i64) -> Interval {
+    Interval.make(rat(lo), rat(hi)) catch {
+        InvalidInterval { .. } => {
+            assert false
+            Interval.zero()
+        }
+    }
+}
+
+priv fn iv_r(lo: rational.Rational, hi: rational.Rational) -> Interval {
+    Interval.make(lo, hi) catch {
+        InvalidInterval { .. } => {
+            assert false
+            Interval.zero()
+        }
+    }
+}
+
+priv fn iv_parse(lo: str, hi: str) -> Interval {
+    Interval.parse(lo, hi) catch {
+        ParseError { .. } => {
+            assert false
+            Interval.zero()
+        },
+        InvalidInterval { .. } => {
+            assert false
+            Interval.zero()
+        }
+    }
+}
+
+priv fn must_parse(s: str) -> rational.Rational {
+    parse_rational(s) catch {
+        ParseError { .. } => {
+            assert false
+            rational.Rational.zero()
+        }
+    }
+}
+
+priv fn expect_parse_err(s: str, expected: ParseError.Kind) {
+    let ok = try {
+        let _ = parse_rational(s)?
+        true
+    } catch {
+        ParseError { kind, .. } => {
+            assert kind == expected
+            false
+        }
+    }
+    assert !ok
+}
+
+test "interval construction and invariant enforcement" {
+    let p = Interval.point(frac(3, 4))
+    assert p.lo() == frac(3, 4)
+    assert p.hi() == frac(3, 4)
+    assert p.is_point()
+    assert p.to_str() == "[3/4, 3/4]"
+
+    let z = Interval.zero()
+    assert z == Interval.from_i64(0)
+    assert z.contains_zero()
+
+    let o = Interval.one()
+    assert o == Interval.from_i64(1)
+    assert !o.contains_zero()
+
+    let r = Interval.from_ratio(-2, 4) catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    assert r == Interval.point(frac(-1, 2))
+
+    let a = iv(-3, 5)
+    assert a.lo() == rat(-3)
+    assert a.hi() == rat(5)
+    assert !a.is_point()
+    assert a.to_str() == "[-3, 5]"
+
+    let parsed = iv_parse("-0.399", "1e-2")
+    assert parsed.lo() == frac(-399, 1000)
+    assert parsed.hi() == frac(1, 100)
+
+    // Reject lo > hi.
+    let failed = try {
+        let _ = Interval.make(rat(2), rat(1))?
+        false
+    } catch {
+        InvalidInterval { lo, hi } => {
+            assert lo == rat(2)
+            assert hi == rat(1)
+            true
+        }
+    }
+    assert failed
+}
+
+test "interval add sub neg" {
+    let a = iv(-2, 3)
+    let b = iv(4, 7)
+
+    assert a.add(b) == iv(2, 10)
+    assert a.sub(b) == iv(-9, -1)
+    assert a.neg() == iv(-3, 2)
+    assert a.sub(a) == iv(-5, 5)
+    assert a.neg().neg() == a
+
+    let f1 = iv_r(frac(-1, 3), frac(1, 2))
+    let f2 = iv_r(frac(1, 6), frac(2, 3))
+    assert f1.add(f2) == iv_r(frac(-1, 6), frac(7, 6))
+    assert f1.sub(f2) == iv_r(frac(-1, 1), frac(1, 3))
+}
+
+test "interval mul across all sign classes" {
+    let pos1 = iv(2, 3)
+    let pos2 = iv(4, 5)
+    let neg1 = iv(-5, -2)
+    let neg2 = iv(-4, -3)
+    let mix1 = iv(-2, 3)
+    let mix2 = iv(-4, 5)
+
+    assert pos1.mul(pos2) == iv(8, 15)
+    assert pos1.mul(neg1) == iv(-15, -4)
+    assert neg1.mul(pos1) == iv(-15, -4)
+    assert neg1.mul(neg2) == iv(6, 20)
+    assert pos1.mul(mix2) == iv(-12, 15)
+    assert neg1.mul(mix2) == iv(-25, 20)
+    assert mix1.mul(pos2) == iv(-10, 15)
+    assert mix1.mul(neg2) == iv(-12, 8)
+    assert mix1.mul(mix2) == iv(-12, 15)
+    assert mix1.mul(Interval.zero()) == Interval.zero()
+}
+
+test "interval inv and div including zero crossing rejection" {
+    let pos = iv(2, 4)
+    let inv_pos = pos.inv() catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    assert inv_pos == iv_r(frac(1, 4), frac(1, 2))
+
+    let neg = iv(-4, -2)
+    let inv_neg = neg.inv() catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    assert inv_neg == iv_r(frac(-1, 2), frac(-1, 4))
+
+    let q1 = iv(-6, 9).div(iv(2, 3)) catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    assert q1 == iv_r(frac(-3, 1), frac(9, 2))
+
+    let q2 = iv(-6, 9).div(iv(-3, -2)) catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    assert q2 == iv_r(frac(-9, 2), frac(3, 1))
+
+    // Zero-containing intervals must fail inv and div.
+    let zero_cases: Vec<Interval> = [iv(0, 0), iv(0, 3), iv(-3, 0), iv(-2, 5)]
+    for z in zero_cases {
+        let inv_failed = try {
+            let _ = z.inv()?
+            false
+        } catch {
+            std.DivByZero {} => true
+        }
+        assert inv_failed
+
+        let div_failed = try {
+            let _ = iv(1, 2).div(z)?
+            false
+        } catch {
+            std.DivByZero {} => true
+        }
+        assert div_failed
+    }
+}
+
+test "interval abs and pow_u64" {
+    assert iv(2, 5).abs() == iv(2, 5)
+    assert iv(0, 5).abs() == iv(0, 5)
+    assert iv(-5, -2).abs() == iv(2, 5)
+    assert iv(-5, 0).abs() == iv(0, 5)
+    assert iv(-5, 2).abs() == iv(0, 5)
+    assert iv(-2, 5).abs() == iv(0, 5)
+    assert Interval.zero().abs() == Interval.zero()
+
+    // pow_u64: exponent 0 and 1.
+    assert iv(-3, 4).pow_u64(0) == Interval.one()
+    assert Interval.zero().pow_u64(0) == Interval.one()
+    assert iv(-3, 4).pow_u64(1) == iv(-3, 4)
+
+    // pow_u64: even powers avoid dependency overestimation.
+    assert iv(-1, 1).pow_u64(2) == iv(0, 1)
+    assert iv(-3, 2).pow_u64(2) == iv(0, 9)
+    assert iv(-2, 3).pow_u64(2) == iv(0, 9)
+    assert iv(-3, -2).pow_u64(2) == iv(4, 9)
+    assert iv(2, 3).pow_u64(4) == iv(16, 81)
+
+    // pow_u64: odd powers preserve monotonicity.
+    assert iv(-3, 2).pow_u64(3) == iv(-27, 8)
+    assert iv(-3, -2).pow_u64(3) == iv(-27, -8)
+    assert iv(2, 3).pow_u64(3) == iv(8, 27)
+
+    // Fractional endpoints and unit fast paths.
+    assert iv_r(frac(-1, 2), frac(1, 3)).pow_u64(2) == iv_r(rat(0), frac(1, 4))
+    assert iv(-1, -1).pow_u64(1_000_000) == Interval.one()
+    assert iv(-1, -1).pow_u64(1_000_001) == iv(-1, -1)
+    assert Interval.zero().pow_u64(1_000_000) == Interval.zero()
+}
+
+test "interval set geometry hull intersect bisect" {
+    let a = iv(1, 4)
+    let b = iv(3, 7)
+    let c = iv(5, 8)
+
+    assert a.hull(b) == iv(1, 7)
+    assert a.hull(c) == iv(1, 8)
+
+    assert a.overlaps(b)
+    assert !a.overlaps(c)
+    assert a.overlaps(iv(4, 5))
+
+    assert a.intersect(b) == .Some(iv(3, 4))
+    assert a.intersect(iv(4, 5)) == .Some(Interval.from_i64(4))
+    assert a.intersect(c) == .None
+
+    assert a.contains(rat(1))
+    assert a.contains(frac(5, 2))
+    assert a.contains(rat(4))
+    assert !a.contains(rat(0))
+    assert !a.contains(rat(5))
+
+    assert iv(2, 3).subset_of(a)
+    assert a.subset_of(a)
+    assert !a.subset_of(b)
+
+    assert a.width() == rat(3)
+    assert a.midpoint() == frac(5, 2)
+    assert Interval.from_i64(7).width() == rat(0)
+
+    let (left, right) = a.bisect()
+    assert left == iv_r(rat(1), frac(5, 2))
+    assert right == iv_r(frac(5, 2), rat(4))
+    assert left.hull(right) == a
+    assert left.width().add(right.width()) == a.width()
+    assert left.intersect(right) == .Some(Interval.point(a.midpoint()))
+
+    let (pl, pr) = Interval.from_i64(3).bisect()
+    assert pl == Interval.from_i64(3)
+    assert pr == Interval.from_i64(3)
+}
+
+test "polynomial evaluation and enclosure soundness" {
+    let empty: Vec<rational.Rational> = []
+    assert eval_poly_point(empty, rat(5)) == rat(0)
+    assert eval_poly(empty, iv(-2, 3)) == Interval.zero()
+
+    // Constant polynomial P(x) = 7/2.
+    let c0: Vec<rational.Rational> = [frac(7, 2)]
+    assert eval_poly_point(c0, rat(-10)) == frac(7, 2)
+    assert eval_poly(c0, iv(-10, 10)) == Interval.point(frac(7, 2))
+
+    // P(x) = 1 - 2x + 3x^2 - (1/2)x^3
+    let coeffs: Vec<rational.Rational> = [rat(1), rat(-2), rat(3), frac(-1, 2)]
+    // At x = 2: 1 - 4 + 12 - 4 = 5
+    assert eval_poly_point(coeffs, rat(2)) == rat(5)
+    assert eval_poly(coeffs, Interval.from_i64(2)) == Interval.from_i64(5)
+
+    // Soundness across sample points in x = [-1, 2].
+    let domain = iv(-1, 2)
+    let enc = eval_poly(coeffs, domain)
+    let samples: Vec<rational.Rational> = [
+        rat(-1),
+        frac(-1, 2),
+        rat(0),
+        frac(1, 2),
+        rat(1),
+        frac(3, 2),
+        rat(2),
+    ]
+    for t in samples {
+        let v = eval_poly_point(coeffs, t)
+        assert enc.contains(v)
+    }
+
+    // Bisection refinement produces a sound sub-enclosure.
+    let (left, right) = domain.bisect()
+    let refined = eval_poly(coeffs, left).hull(eval_poly(coeffs, right))
+    assert refined.subset_of(enc)
+    for t in samples {
+        let v = eval_poly_point(coeffs, t)
+        assert refined.contains(v)
+    }
+}
+
+test "parse_rational valid inputs" {
+    assert must_parse("0") == rat(0)
+    assert must_parse("-0") == rat(0)
+    assert must_parse("+0") == rat(0)
+    assert must_parse("42") == rat(42)
+    assert must_parse("-42") == rat(-42)
+    assert must_parse("+42") == rat(42)
+
+    // Fractions.
+    assert must_parse("3/4") == frac(3, 4)
+    assert must_parse("-22/7") == frac(-22, 7)
+    assert must_parse("+6/8") == frac(3, 4)
+    assert must_parse("0/99") == rat(0)
+
+    // Signed decimals.
+    assert must_parse("-0.399") == frac(-399, 1000)
+    assert must_parse(".5") == frac(1, 2)
+    assert must_parse("-.5") == frac(-1, 2)
+    assert must_parse("+.25") == frac(1, 4)
+    assert must_parse("5.") == rat(5)
+    assert must_parse("-5.") == rat(-5)
+    assert must_parse("0.000") == rat(0)
+
+    // Scientific notation.
+    assert must_parse("1e-6") == frac(1, 1_000_000)
+    assert must_parse("1E+6") == rat(1_000_000)
+    assert must_parse("1e6") == rat(1_000_000)
+    assert must_parse("-2.5e-3") == frac(-1, 400)
+    assert must_parse(".5e2") == rat(50)
+    assert must_parse("5.e-1") == frac(1, 2)
+    assert must_parse("0e1000") == rat(0)
+    assert must_parse("0e-1000") == rat(0)
+    assert must_parse("1e0000000000000000000001") == rat(10)
+
+    // Boundary exponents +-1000 succeed exactly.
+    let big = must_parse("1e1000")
+    let small = must_parse("1e-1000")
+    assert big.mul(small) == rational.Rational.one()
+    assert must_parse("1.0000e-1000") == small
+
+    // Arbitrary-precision integer and fraction.
+    let huge = must_parse("123456789012345678901234567890/2")
+    assert huge.mul_i64(2) == must_parse("123456789012345678901234567890")
+}
+
+test "parse_rational rejects invalid floats nan zero den and overflow" {
+    expect_parse_err("", .Empty)
+
+    // Zero denominators.
+    expect_parse_err("1/0", .ZeroDenominator)
+    expect_parse_err("0/0", .ZeroDenominator)
+    expect_parse_err("-5/000", .ZeroDenominator)
+
+    // Exponent overflow beyond +-1000.
+    expect_parse_err("1e1001", .ExponentOutOfRange)
+    expect_parse_err("1e-1001", .ExponentOutOfRange)
+    expect_parse_err("0e1001", .ExponentOutOfRange)
+    expect_parse_err("0e-1001", .ExponentOutOfRange)
+    expect_parse_err("1.5e-1000", .ExponentOutOfRange)
+    expect_parse_err("0.0001e-997", .ExponentOutOfRange)
+    expect_parse_err("1e999999999999999999999999999", .ExponentOutOfRange)
+
+    // Float literals, NaN/Inf, whitespace, malformed syntax.
+    let bad: Vec<str> = [
+        "NaN",
+        "nan",
+        "-NaN",
+        "inf",
+        "Inf",
+        "-inf",
+        "Infinity",
+        "-Infinity",
+        "1.0f",
+        "0x1p2",
+        "1_000",
+        " 1",
+        "1 ",
+        "+",
+        "-",
+        ".",
+        "+.",
+        "-.",
+        "/",
+        "1/",
+        "/2",
+        "3/-4",
+        "1/2/3",
+        "1.2/3",
+        "1/2e3",
+        "1e",
+        "1e+",
+        "1e-",
+        "1e1.5",
+        "1e1001abc",
+    ]
+    for s in bad {
+        expect_parse_err(s, .InvalidSyntax)
+    }
+
+    // Input length limit.
+    let long_s = std.text.with_capacity(MAX_INPUT_LEN + 2)
+    let k: u64 = 0
+    while k <= MAX_INPUT_LEN {
+        long_s.push("1")
+        k += 1
+    }
+    expect_parse_err(long_s, .InputTooLong)
+}
+
+test "certified claim containment and target checks" {
+    let claim = Claim.parse("-0.400", "-0.398") catch {
+        ParseError { .. } => {
+            assert false
+            Claim.from_interval(Interval.zero())
+        },
+        InvalidInterval { .. } => {
+            assert false
+            Claim.from_interval(Interval.zero())
+        }
+    }
+    assert claim.lo() == frac(-2, 5)
+    assert claim.hi() == frac(-199, 500)
+
+    let got_inside = iv_parse("-0.3995", "-0.3985")
+    let got_exact = iv_parse("-0.400", "-0.398")
+    let got_too_low = iv_parse("-0.4001", "-0.3985")
+    let got_too_high = iv_parse("-0.3995", "-0.3979")
+
+    assert claim.contains_interval(got_inside)
+    assert claim.contains_interval(got_exact)
+    assert !claim.contains_interval(got_too_low)
+    assert !claim.contains_interval(got_too_high)
+
+    // Target.Known: overlapping -> Established, disjoint -> ContradictsKnown.
+    let known_ok = Target.known(Interval.point(must_parse("-0.399")))
+    let known_bad = Target.known(iv_parse("-0.35", "-0.34"))
+    assert verify_claim(claim, got_inside, known_ok) == .Established
+    assert verify_claim(claim, got_inside, known_ok).is_established()
+    assert verify_claim(claim, got_inside, known_bad) == .ContradictsKnown
+    assert !verify_claim(claim, got_inside, known_bad).is_established()
+
+    // Touching endpoint still overlaps known bound -> Established.
+    let known_touch = Target.known(iv_parse("-0.3985", "-0.3900"))
+    assert check_target(got_inside, known_touch) == .Established
+
+    // Target.Estimate: overlapping -> Established, disjoint -> OutsideEstimate.
+    let est_ok = Target.estimate(iv_parse("-0.401", "-0.399"))
+    let est_bad = Target.estimate(iv_parse("-0.390", "-0.380"))
+    assert verify_claim(claim, got_inside, est_ok) == .Established
+    assert verify_claim(claim, got_inside, est_bad) == .OutsideEstimate
+
+    // Target.BeatLower: strict got.lo > bound -> Established, else NeedsReview.
+    assert verify_claim(claim, got_inside, Target.beat_lower(must_parse("-0.400"))) == .Established
+    assert verify_claim(claim, got_inside, Target.beat_lower(must_parse("-0.3995"))) == .NeedsReview
+    assert verify_claim(claim, got_inside, Target.beat_lower(must_parse("-0.399"))) == .NeedsReview
+
+    // Target.BeatUpper: strict got.hi < bound -> Established, else NeedsReview.
+    assert verify_claim(claim, got_inside, Target.beat_upper(must_parse("-0.398"))) == .Established
+    assert verify_claim(claim, got_inside, Target.beat_upper(must_parse("-0.3985"))) == .NeedsReview
+    assert verify_claim(claim, got_inside, Target.beat_upper(must_parse("-0.399"))) == .NeedsReview
+
+    // Target.Inside: got subset_of bounds -> Established, else NeedsReview.
+    assert verify_claim(claim, got_inside, Target.inside(iv_parse("-0.40", "-0.39"))) == .Established
+    assert verify_claim(claim, got_inside, Target.inside(iv_parse("-0.3995", "-0.3985"))) == .Established
+    assert verify_claim(claim, got_inside, Target.inside(iv_parse("-0.3990", "-0.3985"))) == .NeedsReview
+
+    // Containment failure always takes precedence -> NotContained.
+    assert verify_claim(claim, got_too_low, known_ok) == .NotContained
+    assert verify_claim(claim, got_too_low, known_bad) == .NotContained
+    assert verify_claim(claim, got_too_high, Target.beat_lower(must_parse("-1"))) == .NotContained
+}
+
+test "inclusion monotonicity and pointwise soundness" {
+    let a = iv_r(frac(-3, 2), frac(5, 2))
+    let a_sub = iv_r(frac(-1, 2), frac(3, 2))
+    let b = iv_r(frac(1, 2), frac(3, 1))
+    let b_sub = iv_r(frac(1, 1), frac(2, 1))
+
+    assert a_sub.subset_of(a)
+    assert b_sub.subset_of(b)
+
+    // Inclusion monotonicity: A' ⊆ A and B' ⊆ B => op(A', B') ⊆ op(A, B).
+    assert a_sub.add(b_sub).subset_of(a.add(b))
+    assert a_sub.sub(b_sub).subset_of(a.sub(b))
+    assert a_sub.mul(b_sub).subset_of(a.mul(b))
+    assert a_sub.abs().subset_of(a.abs())
+    assert a_sub.neg().subset_of(a.neg())
+
+    let div_sub = a_sub.div(b_sub) catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    let div_full = a.div(b) catch {
+        std.DivByZero {} => {
+            assert false
+            Interval.zero()
+        }
+    }
+    assert div_sub.subset_of(div_full)
+
+    for k in 0u64..=5u64 {
+        assert a_sub.pow_u64(k).subset_of(a.pow_u64(k))
+    }
+
+    // Pointwise soundness across grid points.
+    let us: Vec<rational.Rational> = [frac(-3, 2), frac(-1, 2), rat(0), frac(1, 1), frac(5, 2)]
+    let vs: Vec<rational.Rational> = [frac(1, 2), frac(1, 1), frac(2, 1), frac(3, 1)]
+    let sum_iv = a.add(b)
+    let diff_iv = a.sub(b)
+    let prod_iv = a.mul(b)
+    let abs_iv = a.abs()
+    for u in us {
+        assert abs_iv.contains(u.abs())
+        let u2 = u.mul(u)
+        let u3 = u2.mul(u)
+        assert a.pow_u64(2).contains(u2)
+        assert a.pow_u64(3).contains(u3)
+        for v in vs {
+            assert sum_iv.contains(u.add(v))
+            assert diff_iv.contains(u.sub(v))
+            assert prod_iv.contains(u.mul(v))
+            let q = u.div(v) catch {
+                std.DivByZero {} => {
+                    assert false
+                    rational.Rational.zero()
+                }
+            }
+            assert div_full.contains(q)
+        }
+    }
+}
+
+test "end to end polynomial enclosure claim verification" {
+    // Certify P(x) = x^2 - x - 1/4 on x in [0.49, 0.51].
+    // Exact minimum at x = 1/2 is P(1/2) = -1/2 = -0.5.
+    // On [0.49, 0.51], P(x) in [-0.5, -0.4999].
+    let coeffs: Vec<rational.Rational> = [
+        must_parse("-0.25"),
+        must_parse("-1"),
+        must_parse("1"),
+    ]
+    let dom = iv_parse("0.49", "0.51")
+
+    // Refine with 2 levels of bisection (4 sub-intervals) to tighten Horner bounds.
+    let (l, r) = dom.bisect()
+    let (ll, lr) = l.bisect()
+    let (rl, rr) = r.bisect()
+    let got = eval_poly(coeffs, ll)
+        .hull(eval_poly(coeffs, lr))
+        .hull(eval_poly(coeffs, rl))
+        .hull(eval_poly(coeffs, rr))
+
+    // Exact value P(0.5) = -0.5 must lie inside got.
+    assert got.contains(must_parse("-0.5"))
+
+    let claim = Claim.parse("-0.52", "-0.48") catch {
+        ParseError { .. } => {
+            assert false
+            Claim.from_interval(Interval.zero())
+        },
+        InvalidInterval { .. } => {
+            assert false
+            Claim.from_interval(Interval.zero())
+        }
+    }
+    assert verify_claim(claim, got, Target.known(Interval.point(must_parse("-0.5")))) == .Established
+    assert verify_claim(claim, got, Target.beat_upper(must_parse("-0.45"))) == .Established
+    assert verify_claim(claim, got, Target.beat_lower(must_parse("-0.55"))) == .Established
+    assert verify_claim(claim, got, Target.inside(iv_parse("-0.55", "-0.45"))) == .Established
+    assert verify_claim(claim, got, Target.estimate(iv_parse("-0.51", "-0.49"))) == .Established
+}
+

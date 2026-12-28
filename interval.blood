@@ -1,0 +1,277 @@
+/// Exact closed rational intervals `[lo, hi]` with invariant `lo <= hi`.
+namespace enclosure
+
+/// A closed, non-empty interval `[lo, hi]` over exact `rational.Rational` endpoints.
+///
+/// The invariant `lo <= hi` is enforced by every constructor and preserved by every
+/// operation.
+@derive(std.Eq)
+pub struct Interval {
+    priv lo: rational.Rational
+    priv hi: rational.Rational
+}
+
+impl std.Show for Interval {
+    fn show(x: Interval, mut s: str) {
+        s.push("[")
+        std.Show.show(x.lo, mut s)
+        s.push(", ")
+        std.Show.show(x.hi, mut s)
+        s.push("]")
+    }
+}
+
+/// Formats `x` as `"[lo, hi]"`.
+pub fn Interval.to_str(x: Interval) -> str {
+    std.text.show(x)
+}
+
+/// Constructs a degenerate point interval `[x, x]`.
+pub fn Interval.point(x: rational.Rational) -> Interval {
+    Interval { lo: x.clone(), hi: x.clone() }
+}
+
+/// Constructs `[lo, hi]`, failing with [[InvalidInterval]] if `lo > hi`.
+pub fn Interval.make(lo: rational.Rational, hi: rational.Rational) -> Interval fails { InvalidInterval } {
+    if lo.gt(hi) {
+        fail InvalidInterval { lo: lo.clone(), hi: hi.clone() }
+    }
+    Interval { lo: lo.clone(), hi: hi.clone() }
+}
+
+/// Parses exact rational endpoint strings into `[lo, hi]`.
+pub fn Interval.parse(lo: str, hi: str) -> Interval fails { ParseError, InvalidInterval } {
+    let lo_r = parse_rational(lo)?
+    let hi_r = parse_rational(hi)?
+    Interval.make(lo_r, hi_r)?
+}
+
+/// Constructs the point interval `[n, n]` from an `i64`.
+pub fn Interval.from_i64(n: i64) -> Interval {
+    Interval.point(rational.Rational.from_i64(n))
+}
+
+/// Constructs the point interval `[num/den, num/den]`.
+pub fn Interval.from_ratio(num: i64, den: i64) -> Interval fails { std.DivByZero } {
+    let r = rational.Rational.from_ratio(num, den)?
+    Interval.point(r)
+}
+
+/// Returns the point interval `[0, 0]`.
+pub fn Interval.zero() -> Interval {
+    Interval.point(rational.Rational.zero())
+}
+
+/// Returns the point interval `[1, 1]`.
+pub fn Interval.one() -> Interval {
+    Interval.point(rational.Rational.one())
+}
+
+/// Returns the lower endpoint `lo`.
+pub fn Interval.lo(x: Interval) -> rational.Rational {
+    x.lo.clone()
+}
+
+/// Returns the upper endpoint `hi`.
+pub fn Interval.hi(x: Interval) -> rational.Rational {
+    x.hi.clone()
+}
+
+/// Returns `true` if `x` is a degenerate point interval (`lo == hi`).
+pub fn Interval.is_point(x: Interval) -> bool {
+    x.lo == x.hi
+}
+
+/// Returns `true` if `0` is contained in `x` (`lo <= 0 <= hi`).
+pub fn Interval.contains_zero(x: Interval) -> bool {
+    !x.lo.is_pos() && !x.hi.is_neg()
+}
+
+/// Exact interval addition: `[a.lo + b.lo, a.hi + b.hi]`.
+pub fn Interval.add(a: Interval, b: Interval) -> Interval {
+    Interval {
+        lo: a.lo.add(b.lo),
+        hi: a.hi.add(b.hi),
+    }
+}
+
+/// Exact interval subtraction: `[a.lo - b.hi, a.hi - b.lo]`.
+pub fn Interval.sub(a: Interval, b: Interval) -> Interval {
+    Interval {
+        lo: a.lo.sub(b.hi),
+        hi: a.hi.sub(b.lo),
+    }
+}
+
+/// Exact interval negation: `[-x.hi, -x.lo]`.
+pub fn Interval.neg(x: Interval) -> Interval {
+    Interval {
+        lo: x.hi.neg(),
+        hi: x.lo.neg(),
+    }
+}
+
+/// Exact interval multiplication over all four endpoint products.
+pub fn Interval.mul(a: Interval, b: Interval) -> Interval {
+    let p1 = a.lo.mul(b.lo)
+    let p2 = a.lo.mul(b.hi)
+    let p3 = a.hi.mul(b.lo)
+    let p4 = a.hi.mul(b.hi)
+    let lo = rational.Rational.min(rational.Rational.min(p1, p2), rational.Rational.min(p3, p4))
+    let hi = rational.Rational.max(rational.Rational.max(p1, p2), rational.Rational.max(p3, p4))
+    Interval { lo: lo, hi: hi }
+}
+
+/// Exact interval reciprocal `1 / x`.
+///
+/// Fails with `std.DivByZero` if `0` is contained in `x` (`lo <= 0 <= hi`).
+pub fn Interval.inv(x: Interval) -> Interval fails { std.DivByZero } {
+    if x.contains_zero() {
+        fail std.DivByZero {}
+    }
+    let lo = x.hi.recip()?
+    let hi = x.lo.recip()?
+    Interval { lo: lo, hi: hi }
+}
+
+/// Exact interval division `a / b = a * (1 / b)`.
+///
+/// Fails with `std.DivByZero` if `0` is contained in `b`.
+pub fn Interval.div(a: Interval, b: Interval) -> Interval fails { std.DivByZero } {
+    let inv_b = b.inv()?
+    a.mul(inv_b)
+}
+
+/// Exact interval absolute value `{ |t| : t in x }`.
+pub fn Interval.abs(x: Interval) -> Interval {
+    if !x.lo.is_neg() {
+        return x.clone()
+    }
+    if !x.hi.is_pos() {
+        return x.neg()
+    }
+    Interval {
+        lo: rational.Rational.zero(),
+        hi: rational.Rational.max(x.lo.neg(), x.hi),
+    }
+}
+
+priv fn rat_pow_u64(base: rational.Rational, exp: u64) -> rational.Rational {
+    if exp == 0 {
+        return rational.Rational.one()
+    }
+    if base.is_zero() {
+        return rational.Rational.zero()
+    }
+    if base.is_one() {
+        return rational.Rational.one()
+    }
+    let neg_one = rational.Rational.from_i64(-1)
+    if base == neg_one {
+        return if (exp & 1) == 0 { rational.Rational.one() } else { neg_one }
+    }
+    let result = rational.Rational.one()
+    let factor = base.clone()
+    let e = exp
+    while e > 0 {
+        if (e & 1) == 1 {
+            result = result.mul(factor)
+        }
+        e = e >> 1
+        if e > 0 {
+            factor = factor.mul(factor)
+        }
+    }
+    result
+}
+
+/// Exact interval integer power `{ t^n : t in x }` (`0^0 = 1`).
+///
+/// Avoids the dependency overestimation of repeated multiplication on even powers
+/// of zero-straddling intervals (for example, `[-1, 1]^2 = [0, 1]`).
+pub fn Interval.pow_u64(x: Interval, n: u64) -> Interval {
+    if n == 0 {
+        return Interval.one()
+    }
+    if n == 1 {
+        return x.clone()
+    }
+    if (n & 1) == 1 {
+        return Interval {
+            lo: rat_pow_u64(x.lo, n),
+            hi: rat_pow_u64(x.hi, n),
+        }
+    }
+    // Even power n >= 2.
+    if !x.lo.is_neg() {
+        return Interval {
+            lo: rat_pow_u64(x.lo, n),
+            hi: rat_pow_u64(x.hi, n),
+        }
+    }
+    if !x.hi.is_pos() {
+        return Interval {
+            lo: rat_pow_u64(x.hi, n),
+            hi: rat_pow_u64(x.lo, n),
+        }
+    }
+    let m = rational.Rational.max(x.lo.neg(), x.hi)
+    Interval {
+        lo: rational.Rational.zero(),
+        hi: rat_pow_u64(m, n),
+    }
+}
+
+/// Interval hull (smallest closed interval containing both `a` and `b`).
+pub fn Interval.hull(a: Interval, b: Interval) -> Interval {
+    Interval {
+        lo: rational.Rational.min(a.lo, b.lo),
+        hi: rational.Rational.max(a.hi, b.hi),
+    }
+}
+
+/// Interval intersection `a ∩ b`, returning `.None` if disjoint.
+pub fn Interval.intersect(a: Interval, b: Interval) -> Option<Interval> {
+    let lo = rational.Rational.max(a.lo, b.lo)
+    let hi = rational.Rational.min(a.hi, b.hi)
+    if lo.le(hi) {
+        .Some(Interval { lo: lo, hi: hi })
+    } else {
+        .None
+    }
+}
+
+/// Returns `true` if `p` lies in `x` (`x.lo <= p <= x.hi`).
+pub fn Interval.contains(x: Interval, p: rational.Rational) -> bool {
+    x.lo.le(p) && p.le(x.hi)
+}
+
+/// Returns `true` if `a` is a subset of `b` (`b.lo <= a.lo && a.hi <= b.hi`).
+pub fn Interval.subset_of(a: Interval, b: Interval) -> bool {
+    b.lo.le(a.lo) && a.hi.le(b.hi)
+}
+
+/// Returns `true` if `a` and `b` share at least one point (`a.lo <= b.hi && b.lo <= a.hi`).
+pub fn Interval.overlaps(a: Interval, b: Interval) -> bool {
+    a.lo.le(b.hi) && b.lo.le(a.hi)
+}
+
+/// Exact interval width `hi - lo` (always `>= 0`).
+pub fn Interval.width(x: Interval) -> rational.Rational {
+    x.hi.sub(x.lo)
+}
+
+/// Exact interval midpoint `(lo + hi) / 2`.
+pub fn Interval.midpoint(x: Interval) -> rational.Rational {
+    let sum = x.lo.add(x.hi)
+    sum.div_i64(2) catch { std.DivByZero {} => rational.Rational.zero() }
+}
+
+/// Splits `x` at its exact midpoint `m` into `([lo, m], [m, hi])`.
+pub fn Interval.bisect(x: Interval) -> (Interval, Interval) {
+    let m = x.midpoint()
+    (
+        Interval { lo: x.lo.clone(), hi: m.clone() },
+        Interval { lo: m, hi: x.hi.clone() },
+    )
+}

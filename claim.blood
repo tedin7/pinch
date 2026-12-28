@@ -1,0 +1,143 @@
+/// Certified interval claim and target verification.
+namespace enclosure
+
+/// A certified interval claim asserting that a target quantity lies inside `enclosure`.
+@derive(std.Eq, std.Show)
+pub struct Claim {
+    priv enclosure: Interval
+}
+
+/// Wraps an [[Interval]] as a [[Claim]].
+pub fn Claim.from_interval(enclosure: Interval) -> Claim {
+    Claim { enclosure: enclosure.clone() }
+}
+
+/// Constructs a [[Claim]] from exact rational endpoints, failing with
+/// [[InvalidInterval]] if `lo > hi`.
+pub fn Claim.make(lo: rational.Rational, hi: rational.Rational) -> Claim fails { InvalidInterval } {
+    let iv = Interval.make(lo, hi)?
+    Claim { enclosure: iv }
+}
+
+/// Parses exact rational endpoint strings into a [[Claim]].
+pub fn Claim.parse(lo: str, hi: str) -> Claim fails { ParseError, InvalidInterval } {
+    let lo_r = parse_rational(lo)?
+    let hi_r = parse_rational(hi)?
+    Claim.make(lo_r, hi_r)?
+}
+
+/// Returns the claimed lower bound.
+pub fn Claim.lo(c: Claim) -> rational.Rational {
+    c.enclosure.lo()
+}
+
+/// Returns the claimed upper bound.
+pub fn Claim.hi(c: Claim) -> rational.Rational {
+    c.enclosure.hi()
+}
+
+/// Returns the claimed [[Interval]].
+pub fn Claim.enclosure(c: Claim) -> Interval {
+    c.enclosure.clone()
+}
+
+/// Exact rational containment check: `claim.lo <= got.lo && got.hi <= claim.hi`.
+///
+/// Returns `true` if and only if the verified enclosure `got` lies completely
+/// inside `claim`.
+pub fn Claim.contains_interval(c: Claim, got: Interval) -> bool {
+    got.subset_of(c.enclosure)
+}
+
+/// Reference target against which a verified [[Interval]] enclosure is checked.
+@derive(std.Eq, std.Show)
+pub enum Target {
+    /// A rigorous known value or known rigorous bound; disjointness implies a contradiction.
+    Known { bounds: Interval },
+    /// A non-rigorous or numerical estimate interval; disjointness flags divergence.
+    Estimate { bounds: Interval },
+    /// Goal to prove the quantity strictly exceeds `bound` (`got.lo > bound`).
+    BeatLower { bound: rational.Rational },
+    /// Goal to prove the quantity is strictly below `bound` (`got.hi < bound`).
+    BeatUpper { bound: rational.Rational },
+    /// Goal to prove the quantity lies wholly inside `bounds` (`got ⊆ bounds`).
+    Inside { bounds: Interval },
+}
+
+/// Constructs `Target.Known { bounds }`.
+pub fn Target.known(bounds: Interval) -> Target {
+    Target.Known { bounds: bounds.clone() }
+}
+
+/// Constructs `Target.Estimate { bounds }`.
+pub fn Target.estimate(bounds: Interval) -> Target {
+    Target.Estimate { bounds: bounds.clone() }
+}
+
+/// Constructs `Target.BeatLower { bound }`.
+pub fn Target.beat_lower(bound: rational.Rational) -> Target {
+    Target.BeatLower { bound: bound.clone() }
+}
+
+/// Constructs `Target.BeatUpper { bound }`.
+pub fn Target.beat_upper(bound: rational.Rational) -> Target {
+    Target.BeatUpper { bound: bound.clone() }
+}
+
+/// Constructs `Target.Inside { bounds }`.
+pub fn Target.inside(bounds: Interval) -> Target {
+    Target.Inside { bounds: bounds.clone() }
+}
+
+/// Explicit outcome of checking an enclosure against a [[Claim]] and/or [[Target]].
+@derive(std.Eq, std.Show, Copy)
+pub enum TargetVerdict {
+    /// Containment (when checked) holds and the target condition is satisfied.
+    Established,
+    /// The verified enclosure is disjoint from a rigorous `Target.Known` bound.
+    ContradictsKnown,
+    /// The verified enclosure is disjoint from a `Target.Estimate` interval.
+    OutsideEstimate,
+    /// The verified enclosure does not yet establish the target (`BeatLower`, `BeatUpper`, `Inside`).
+    NeedsReview,
+    /// The verified enclosure is not contained in the claimed interval.
+    NotContained,
+}
+
+/// Returns `true` if `v` is `TargetVerdict.Established`.
+pub fn TargetVerdict.is_established(v: TargetVerdict) -> bool {
+    v == .Established
+}
+
+/// Checks a verified enclosure `got` against a [[Target]].
+pub fn check_target(got: Interval, target: Target) -> TargetVerdict {
+    match target {
+        Target.Known { bounds } => {
+            if got.overlaps(bounds) { .Established } else { .ContradictsKnown }
+        },
+        Target.Estimate { bounds } => {
+            if got.overlaps(bounds) { .Established } else { .OutsideEstimate }
+        },
+        Target.BeatLower { bound } => {
+            if got.lo().gt(bound) { .Established } else { .NeedsReview }
+        },
+        Target.BeatUpper { bound } => {
+            if got.hi().lt(bound) { .Established } else { .NeedsReview }
+        },
+        Target.Inside { bounds } => {
+            if got.subset_of(bounds) { .Established } else { .NeedsReview }
+        },
+    }
+}
+
+/// Verifies a certified [[Claim]] against a computed enclosure `got` and a [[Target]].
+///
+/// First checks exact rational containment (`claim.lo <= got.lo && got.hi <= claim.hi`).
+/// If containment fails, returns `TargetVerdict.NotContained`; otherwise evaluates
+/// [[check_target]].
+pub fn verify_claim(claim: Claim, got: Interval, target: Target) -> TargetVerdict {
+    if !claim.contains_interval(got) {
+        return .NotContained
+    }
+    check_target(got, target)
+}

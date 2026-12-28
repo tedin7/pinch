@@ -1,0 +1,170 @@
+/// Strict exact rational string parser with bounded exponent and input length.
+namespace enclosure
+
+/// Maximum absolute decimal exponent permitted by [[parse_rational]] (`+-1000`).
+pub const MAX_EXPONENT: i64 = 1000
+
+/// Maximum input byte length permitted by [[parse_rational]].
+pub const MAX_INPUT_LEN: u64 = 4096
+
+priv fn is_ascii_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+/// Parses an exact `rational.Rational` from an ASCII string.
+///
+/// Accepted forms (no leading or trailing whitespace):
+/// - Signed integers: `"0"`, `"-42"`, `"+123"`
+/// - Exact fractions `"p/q"` with positive denominator: `"22/7"`, `"-3/4"`
+/// - Signed decimals: `"-0.399"`, `".5"`, `"-.5"`, `"5."`
+/// - Scientific notation: `"1e-6"`, `"-2.5E+3"`, `".5e2"`
+///
+/// Rejects floats/special literals (`"NaN"`, `"inf"`, `"Infinity"`), underscores,
+/// whitespace, zero denominators (`"1/0"`), inputs longer than [[MAX_INPUT_LEN]]
+/// bytes, and written or effective decimal exponents outside `[-1000, 1000]`.
+pub fn parse_rational(s: str) -> rational.Rational fails { ParseError } {
+    let bytes: [u8] = s
+    let n = bytes.len()
+    if n == 0 {
+        fail ParseError { kind: .Empty, at: 0 }
+    }
+    if n > MAX_INPUT_LEN {
+        fail ParseError { kind: .InputTooLong, at: MAX_INPUT_LEN }
+    }
+
+    let i: u64 = 0
+    if bytes[0] == '-' || bytes[0] == '+' {
+        i = 1
+        if i >= n {
+            fail ParseError { kind: .InvalidSyntax, at: i }
+        }
+    }
+
+    // Scan integer digits.
+    let int_start = i
+    let has_nonzero = false
+    while i < n && is_ascii_digit(bytes[i]) {
+        if bytes[i] != '0' {
+            has_nonzero = true
+        }
+        i += 1
+    }
+    let int_end = i
+
+    // Case 1: plain integer.
+    if i == n {
+        if int_start == int_end {
+            fail ParseError { kind: .InvalidSyntax, at: int_start }
+        }
+        return parse_checked_rational(s)?
+    }
+
+    // Case 2: exact fraction `p/q`.
+    if bytes[i] == '/' {
+        if int_start == int_end {
+            fail ParseError { kind: .InvalidSyntax, at: i }
+        }
+        let den_start = i + 1
+        if den_start >= n {
+            fail ParseError { kind: .InvalidSyntax, at: den_start }
+        }
+        let j = den_start
+        let den_nonzero = false
+        while j < n {
+            if !is_ascii_digit(bytes[j]) {
+                fail ParseError { kind: .InvalidSyntax, at: j }
+            }
+            if bytes[j] != '0' {
+                den_nonzero = true
+            }
+            j += 1
+        }
+        if !den_nonzero {
+            fail ParseError { kind: .ZeroDenominator, at: den_start }
+        }
+        return parse_checked_rational(s)?
+    }
+
+    // Case 3: decimal and/or scientific notation.
+    let frac_start = i
+    let frac_end = i
+    let eff_frac_len: u64 = 0
+    if bytes[i] == '.' {
+        i += 1
+        frac_start = i
+        while i < n && is_ascii_digit(bytes[i]) {
+            if bytes[i] != '0' {
+                has_nonzero = true
+                eff_frac_len = (i - frac_start) + 1
+            }
+            i += 1
+        }
+        frac_end = i
+    }
+
+    let int_len = int_end - int_start
+    let frac_len = frac_end - frac_start
+    if int_len == 0 && frac_len == 0 {
+        fail ParseError { kind: .InvalidSyntax, at: int_start }
+    }
+
+    let exp_val: i64 = 0
+    let exp_at = frac_start
+    if i < n {
+        if bytes[i] != 'e' && bytes[i] != 'E' {
+            fail ParseError { kind: .InvalidSyntax, at: i }
+        }
+        i += 1
+        if i >= n {
+            fail ParseError { kind: .InvalidSyntax, at: i }
+        }
+        let exp_neg = false
+        if bytes[i] == '-' || bytes[i] == '+' {
+            exp_neg = bytes[i] == '-'
+            i += 1
+            if i >= n {
+                fail ParseError { kind: .InvalidSyntax, at: i }
+            }
+        }
+        exp_at = i
+        let exp_mag: u64 = 0
+        let exp_overflow = false
+        let limit = MAX_EXPONENT.to_u64()
+        while i < n {
+            if !is_ascii_digit(bytes[i]) {
+                fail ParseError { kind: .InvalidSyntax, at: i }
+            }
+            if exp_mag <= limit {
+                exp_mag = exp_mag * 10 + (bytes[i] - '0').to_u64()
+                if exp_mag > limit {
+                    exp_overflow = true
+                }
+            } else {
+                exp_overflow = true
+            }
+            i += 1
+        }
+        if exp_overflow {
+            fail ParseError { kind: .ExponentOutOfRange, at: exp_at }
+        }
+        exp_val = if exp_neg { -(exp_mag.to_i64()) } else { exp_mag.to_i64() }
+    }
+
+    // Enforce effective exponent limit [-MAX_EXPONENT, MAX_EXPONENT] on non-zero values.
+    if has_nonzero {
+        let eff_frac_i64 = eff_frac_len.to_i64()
+        let eff_exp = exp_val - eff_frac_i64
+        if eff_exp < -MAX_EXPONENT || eff_exp > MAX_EXPONENT {
+            fail ParseError { kind: .ExponentOutOfRange, at: exp_at }
+        }
+    }
+
+    parse_checked_rational(s)?
+}
+
+priv fn parse_checked_rational(s: str) -> rational.Rational fails { ParseError } {
+    rational.Rational.parse(s) catch {
+        std.Malformed { at } => fail ParseError { kind: .InvalidSyntax, at: at },
+        std.DivByZero {} => fail ParseError { kind: .ZeroDenominator, at: 0 },
+    }
+}

@@ -1,0 +1,31 @@
+/// `enclosure`: pure-Blood exact rational interval arithmetic and certified
+/// enclosure verification.
+///
+/// Built on Blood's official `rational` package with zero capabilities (`caps: []`),
+/// zero `unsafe`, and zero FFI.
+namespace enclosure
+
+/// Failed to construct an [[Interval]] or [[Claim]] because `lo > hi`.
+@derive(std.Eq, std.Show)
+pub struct InvalidInterval {
+    pub lo: rational.Rational
+    pub hi: rational.Rational
+}
+
+/// Reason why [[parse_rational]] rejected an input string.
+@derive(std.Eq, std.Show, Copy)
+pub enum ParseError.Kind {
+    Empty,
+    InputTooLong,
+    InvalidSyntax,
+    ZeroDenominator,
+    ExponentOutOfRange,
+}
+
+/// Failure returned by [[parse_rational]] when an input string is not a valid
+/// exact rational within the configured bounds.
+@derive(std.Eq, std.Show, Copy)
+pub struct ParseError {
+    pub kind: ParseError.Kind
+    pub at: u64
+}
