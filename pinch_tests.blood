@@ -1,5 +1,5 @@
-/// Unit and soundness tests for `enclosure`.
-namespace enclosure
+/// Unit and soundness tests for `pinch`.
+namespace pinch
 
 priv fn rat(n: i64) -> rational.Rational {
     rational.Rational.from_i64(n)

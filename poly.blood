@@ -1,5 +1,5 @@
 /// Exact rational polynomial evaluation via Horner's method.
-namespace enclosure
+namespace pinch
 
 /// Evaluates the polynomial `c[0] + c[1]*x + ... + c[d]*x^d` at an exact rational
 /// point `x` using Horner's method.

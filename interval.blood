@@ -1,5 +1,5 @@
 /// Exact closed rational intervals `[lo, hi]` with invariant `lo <= hi`.
-namespace enclosure
+namespace pinch
 
 /// A closed, non-empty interval `[lo, hi]` over exact `rational.Rational` endpoints.
 ///

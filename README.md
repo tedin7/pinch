@@ -1,6 +1,6 @@
-# enclosure
+# pinch
 
-Pure-Blood exact rational interval arithmetic, polynomial enclosure evaluation, strict rational parsing, and certified claim verification.
+Pinch real numbers tight between exact rationals: pure-Blood exact rational interval arithmetic, polynomial enclosure evaluation, strict rational parsing, and certified claim verification.
 
 Built on Blood's official `rational` package with zero capabilities (`caps: []`), zero `grants`, zero `unsafe`, and zero FFI.
 
@@ -9,7 +9,7 @@ Built on Blood's official `rational` package with zero capabilities (`caps: []`)
 ## Install
 
 ```sh
-blood pkg add github:tedin7/blood-enclosure@v0.1.0 --name enclosure
+blood pkg add https://github.com/tedin7/pinch.git --tag v0.2.0 --name pinch
 blood pkg lock
 ```
 
@@ -20,33 +20,33 @@ Requires no capabilities (`caps: []`) and no transitive capability `grants`.
 ```blood
 namespace demo
 
-pub fn check_quadratic() -> enclosure.TargetVerdict fails {
-    enclosure.ParseError,
-    enclosure.InvalidInterval,
+pub fn check_quadratic() -> pinch.TargetVerdict fails {
+    pinch.ParseError,
+    pinch.InvalidInterval,
 } {
     // Parse exact rational coefficients for P(x) = -0.25 - x + x^2 (ascending degree).
-    let c0 = enclosure.parse_rational("-0.25")?
-    let c1 = enclosure.parse_rational("-1")?
-    let c2 = enclosure.parse_rational("1")?
+    let c0 = pinch.parse_rational("-0.25")?
+    let c1 = pinch.parse_rational("-1")?
+    let c2 = pinch.parse_rational("1")?
     let coeffs = [c0, c1, c2]
 
     // Evaluate over [0.49, 0.51] and tighten with bisection.
-    let domain = enclosure.Interval.parse("0.49", "0.51")?
+    let domain = pinch.Interval.parse("0.49", "0.51")?
     let (left, right) = domain.bisect()
-    let got = enclosure.eval_poly(coeffs, left).hull(enclosure.eval_poly(coeffs, right))
+    let got = pinch.eval_poly(coeffs, left).hull(pinch.eval_poly(coeffs, right))
 
     // Verify exact rational containment and check against a known value.
-    let claim = enclosure.Claim.parse("-0.55", "-0.45")?
-    let known = enclosure.Target.known(
-        enclosure.Interval.point(enclosure.parse_rational("-0.5")?),
+    let claim = pinch.Claim.parse("-0.55", "-0.45")?
+    let known = pinch.Target.known(
+        pinch.Interval.point(pinch.parse_rational("-0.5")?),
     )
-    enclosure.verify_claim(claim, got, known)
+    pinch.verify_claim(claim, got, known)
 }
 
 test "certify polynomial enclosure" {
     let verdict = check_quadratic() catch {
-        enclosure.ParseError { .. } => { assert false; return },
-        enclosure.InvalidInterval { .. } => { assert false; return },
+        pinch.ParseError { .. } => { assert false; return },
+        pinch.InvalidInterval { .. } => { assert false; return },
     }
     assert verdict.is_established()
 }

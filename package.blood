@@ -1,6 +1,6 @@
 Package {
-    name: "enclosure"
-    version: "0.1.0"
+    name: "pinch"
+    version: "0.2.0"
     caps: []
     deps: [Dep { name: "rational", source: .Blood }]
 }

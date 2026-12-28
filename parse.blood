@@ -1,5 +1,5 @@
 /// Strict exact rational string parser with bounded exponent and input length.
-namespace enclosure
+namespace pinch
 
 /// Maximum absolute decimal exponent permitted by [[parse_rational]] (`+-1000`).
 pub const MAX_EXPONENT: i64 = 1000

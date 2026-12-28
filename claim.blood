@@ -1,5 +1,5 @@
 /// Certified interval claim and target verification.
-namespace enclosure
+namespace pinch
 
 /// A certified interval claim asserting that a target quantity lies inside `enclosure`.
 @derive(std.Eq, std.Show)
