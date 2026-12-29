@@ -1,5 +1,7 @@
 # pinch
 
+[![BloodPkg](https://bloodpkg.org/badge/tedin7/pinch.svg)](https://bloodpkg.org/pkg/tedin7/pinch/)
+
 Pinch real numbers tight between exact rationals: pure-Blood exact rational interval arithmetic, polynomial enclosure evaluation, strict rational parsing, and certified claim verification.
 
 Built on Blood's official `rational` package with zero capabilities (`caps: []`), zero `grants`, zero `unsafe`, and zero FFI.
