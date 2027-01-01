@@ -1,6 +1,9 @@
 # pinch
 
+[![CI](https://github.com/tedin7/pinch/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/pinch/actions/workflows/ci.yml)
 [![BloodPkg](https://bloodpkg.org/badge/tedin7/pinch.svg)](https://bloodpkg.org/pkg/tedin7/pinch/)
+
+[Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
 
 Pinch real numbers tight between exact rationals: pure-Blood exact rational interval arithmetic, polynomial enclosure evaluation, strict rational parsing, and certified claim verification.
 
@@ -89,7 +92,7 @@ test "certify polynomial enclosure" {
 - **Exponent and input limits:** `parse_rational` caps inputs at `MAX_INPUT_LEN = 4096` bytes and decimal exponents (both written and shifted effective exponents for non-zero values) at `MAX_EXPONENT = 1000` (`[-1000, 1000]`).
 - **Horner dependency:** `eval_poly` uses Horner's method, which always produces a sound enclosure but may overestimate range width on wide intervals; subdivide with `bisect()` and combine with `hull()` to tighten bounds.
 - **Zero-containing division:** `inv` and `div` fail with `std.DivByZero` when the divisor contains `0` (extended multi-interval division is not modeled).
-- **Pre-alpha toolchain:** tested with Blood `0.0.23`; Blood itself is pre-alpha and syntax or stdlib APIs may evolve before `1.0`.
+- **Pre-alpha toolchain:** tested with Blood `0.0.28`; Blood itself is pre-alpha and syntax or stdlib APIs may evolve before `1.0`.
 
 ## Capabilities & Safety
 

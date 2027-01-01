@@ -1,0 +1,41 @@
+# pinch
+
+> Pure-Blood exact rational interval arithmetic, polynomial enclosure evaluation, strict rational parsing, and certified claim verification (`caps: []`, zero `unsafe`, zero FFI).
+
+- Repository: https://github.com/tedin7/pinch
+- Latest tag: `v0.2.0`
+- Blood toolchain: `0.0.28`
+- License: MIT
+
+## Install
+
+```sh
+blood pkg add https://github.com/tedin7/pinch.git --tag v0.2.0 --name pinch
+blood pkg lock
+```
+
+## Capabilities & Dependencies
+
+- Package caps: `[]` (zero transitive grants).
+- Deps: `rational` (official pure Blood package).
+
+## Key Public API
+
+- Intervals (`interval.blood`): `Interval` (`point`, `make`, `parse`, `from_i64`, `from_ratio`, `zero`, `one`, `lo`, `hi`, `is_point`, `contains_zero`, `add`, `sub`, `neg`, `mul`, `inv`, `div`, `abs`, `pow_u64`, `hull`, `intersect`, `contains`, `subset_of`, `overlaps`, `width`, `midpoint`, `bisect`, `to_str`)
+- Polynomials (`poly.blood`): `eval_poly_point`, `eval_poly`
+- Parsing (`parse.blood`): `parse_rational`, `MAX_EXPONENT`, `MAX_INPUT_LEN`, `ParseError`, `ParseError.Kind`
+- Verification (`claim.blood`): `Claim`, `Target` (`Known`, `Estimate`, `BeatLower`, `BeatUpper`, `Inside`), `TargetVerdict` (`Established`, `ContradictsKnown`, `OutsideEstimate`, `NeedsReview`, `NotContained`), `check_target`, `verify_claim`
+- Errors (`lib.blood`): `InvalidInterval`, `ParseError`
+
+## Verify
+
+```sh
+blood check && blood lint && BLOOD_NO_VERDICT_CACHE=1 blood test
+```
+
+## Links
+
+- [JOIN.md](JOIN.md): coding-agent & contributor quickstart prompt
+- [docs/ROADMAP.md](docs/ROADMAP.md): shipped features and v0.3 -> v1.0 roadmap
+- [CONTRIBUTING.md](CONTRIBUTING.md): design constraints and module layout
+- [README.md](README.md): quickstart, API overview, and limits

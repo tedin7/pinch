@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blood-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood 0.0.28
+        run: |
+          dest="$RUNNER_TEMP/blood"
+          mkdir -m 700 -p "$dest"
+          cd "$dest"
+          archive="blood-0.0.28-linux-x86_64.tar.gz"
+          curl -q -fsSL --proto '=https' --connect-timeout 15 --max-time 120 --retry 2 \
+            -o "$archive" \
+            "https://github.com/anomalyco/blood/releases/download/v0.0.28/$archive"
+          echo "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  $archive" | sha256sum --check -
+          tar -xzf "$archive" --no-same-owner
+          rm -f "$archive"
+          ./blood --version
+          echo "$dest" >> "$GITHUB_PATH"
+
+      - name: Check, lint, and test
+        run: |
+          blood pkg fetch
+          blood check
+          blood lint
+          BLOOD_NO_VERDICT_CACHE=1 blood test
