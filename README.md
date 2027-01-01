@@ -1,9 +1,22 @@
-# pinch
+<p align="center">
+  <a href="https://tedin7.github.io/pinch/">
+    <img src="site/headline.png" alt="pinch — Exact rational interval arithmetic for Blood" width="838">
+  </a>
+</p>
 
-[![CI](https://github.com/tedin7/pinch/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/pinch/actions/workflows/ci.yml)
-[![BloodPkg](https://bloodpkg.org/badge/tedin7/pinch.svg)](https://bloodpkg.org/pkg/tedin7/pinch/)
+<p align="center">
+  <a href="https://tedin7.github.io/pinch/">Live Demo</a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a> ·
+  <a href="JOIN.md">Join with an agent</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="skills/pinch/SKILL.md">Agent Skill</a> ·
+  <a href="llms.txt">llms.txt</a>
+</p>
 
-[Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
+<p align="center">
+  <a href="https://github.com/tedin7/pinch/actions/workflows/ci.yml"><img src="https://github.com/tedin7/pinch/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://bloodpkg.org/pkg/tedin7/pinch/"><img src="https://bloodpkg.org/badge/tedin7/pinch.svg" alt="BloodPkg"></a>
+</p>
 
 Pinch real numbers tight between exact rationals: pure-Blood exact rational interval arithmetic, polynomial enclosure evaluation, strict rational parsing, and certified claim verification.
 
@@ -18,7 +31,11 @@ blood pkg add https://github.com/tedin7/pinch.git --tag v0.2.0 --name pinch
 blood pkg lock
 ```
 
-Requires no capabilities (`caps: []`) and no transitive capability `grants`.
+Use with a coding agent:
+
+```sh
+npx skills add tedin7/pinch
+```
 
 ## Quickstart
 
@@ -47,15 +64,18 @@ pub fn check_quadratic() -> pinch.TargetVerdict fails {
     )
     pinch.verify_claim(claim, got, known)
 }
-
-test "certify polynomial enclosure" {
-    let verdict = check_quadratic() catch {
-        pinch.ParseError { .. } => { assert false; return },
-        pinch.InvalidInterval { .. } => { assert false; return },
-    }
-    assert verdict.is_established()
-}
 ```
+
+## You need | You write
+
+| You need | You write |
+| --- | --- |
+| Exact rational from text | `let q = pinch.parse_rational("22/7")?` |
+| Closed interval `[lo, hi]` | `let x = pinch.Interval.parse("0.49", "0.51")?` |
+| Tighten Horner overestimation | `let (l, r) = x.bisect(); let y = pinch.eval_poly(c, l).hull(pinch.eval_poly(c, r))` |
+| Exact-image integer power | `let sq = x.pow_u64(2)` |
+| Guard against zero division | `let q = a.div(b)?` *(fails `std.DivByZero` if `0 ∈ b`)* |
+| Certify claim vs known bound | `pinch.verify_claim(claim, got, pinch.Target.known(ref))` |
 
 ## API Overview
 
@@ -88,18 +108,24 @@ test "certify polynomial enclosure" {
 
 ## Limits
 
-- **No floating-point rounding:** all arithmetic is exact over `rational.Rational`. Deep iterative chains (for example, un-simplified high-degree recurrences) can grow rational numerator/denominator bit-lengths; simplify or bisect intervals where needed.
+- **No floating-point rounding:** all arithmetic is exact over `rational.Rational`. Deep iterative chains can grow rational numerator/denominator bit-lengths; simplify or bisect intervals where needed.
 - **Exponent and input limits:** `parse_rational` caps inputs at `MAX_INPUT_LEN = 4096` bytes and decimal exponents (both written and shifted effective exponents for non-zero values) at `MAX_EXPONENT = 1000` (`[-1000, 1000]`).
-- **Horner dependency:** `eval_poly` uses Horner's method, which always produces a sound enclosure but may overestimate range width on wide intervals; subdivide with `bisect()` and combine with `hull()` to tighten bounds.
+- **Horner dependency:** `eval_poly` always produces a sound enclosure but may overestimate width on wide intervals; subdivide with `bisect()` and combine with `hull()`.
 - **Zero-containing division:** `inv` and `div` fail with `std.DivByZero` when the divisor contains `0` (extended multi-interval division is not modeled).
-- **Pre-alpha toolchain:** tested with Blood `0.0.28`; Blood itself is pre-alpha and syntax or stdlib APIs may evolve before `1.0`.
+- **Pre-alpha toolchain:** tested with Blood `0.0.28`.
+
+## Help build it
+
+Paste this into your coding agent to pick up an [open issue](https://github.com/tedin7/pinch/issues):
+
+```text
+Clone https://github.com/tedin7/pinch, read AGENTS.md, JOIN.md, and docs/ROADMAP.md, pick one open issue, implement it with exact rational tests (zero caps, zero unsafe, zero floats), verify with `blood check --all-errors`, `blood lint`, and `BLOOD_NO_VERDICT_CACHE=1 blood test --release`, and open a focused PR.
+```
 
 ## Capabilities & Safety
 
-- Package capabilities: `caps: []`
-- Transitive grants required: none (`rational` is pure)
-- `unsafe`: none
-- FFI: none
+- Package capabilities: `caps: []` · Transitive grants: none · `unsafe`: none · FFI: none.
+- See [SECURITY.md](SECURITY.md) for vulnerability reporting and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Development Notes
 

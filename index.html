@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pinch — Exact Rational Interval Arithmetic for Blood</title>
+<meta name="description" content="Pure-Blood exact rational interval arithmetic, Horner polynomial enclosures, strict rational parsing, and certified claim verification. Zero capabilities, zero unsafe, zero float drift.">
+<meta property="og:title" content="pinch — Exact Rational Interval Arithmetic for Blood">
+<meta property="og:description" content="Pinch real numbers tight between exact rationals. Zero float drift, caps: [], certified claim verification.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tedin7.github.io/pinch/">
+<meta property="og:image" content="https://tedin7.github.io/pinch/site/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="pinch — Exact Rational Interval Arithmetic for Blood">
+<meta name="twitter:description" content="Pure-Blood exact rational intervals, polynomial enclosures, and certified claims with caps: [].">
+<meta name="twitter:image" content="https://tedin7.github.io/pinch/site/share.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f8f9fa' stroke='%231d4ed8' stroke-width='2'/%3E%3Cpath d='M9 7v18M23 7v18M9 16h14' stroke='%23111827' stroke-width='2.5'/%3E%3Ccircle cx='9' cy='16' r='2.5' fill='%23dc2626'/%3E%3Ccircle cx='23' cy='16' r='2.5' fill='%231d4ed8'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f8f9fa;
+    --surface: #f1f5f9;
+    --card: #fdfdfe;
+    --ink: #111827;
+    --muted: #475569;
+    --grid: #e2e8f0;
+    --rule: #cbd5e1;
+    --blue: #1d4ed8;
+    --blue-soft: #dbeafe;
+    --red: #dc2626;
+    --red-soft: #fee2e2;
+    --green: #047857;
+    --green-soft: #d1fae5;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  body {
+    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .topbar { height: 6px; background: linear-gradient(to right, var(--red) 0 22%, var(--blue) 22% 100%); }
+  .shell { max-width: 1120px; margin: 0 auto; padding: 0 20px 64px; }
+  nav {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 20px 0; border-bottom: 2px solid var(--ink);
+  }
+  .brand { font-family: var(--serif); font-size: 1.5rem; font-weight: 700; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; }
+  .brand span { color: var(--red); font-family: var(--mono); font-size: 0.85rem; margin-left: 8px; }
+  .nav-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.92rem; }
+  .nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
+  .nav-links a:hover { color: var(--blue); }
+
+  .swiss-row { display: grid; grid-template-columns: 72px 1fr; gap: 20px; padding: 36px 0; border-bottom: 1px solid var(--rule); }
+  .swiss-idx { font-family: var(--mono); font-size: 0.85rem; font-weight: 700; color: var(--red); padding-top: 6px; }
+  .swiss-idx strong { display: block; font-family: var(--serif); font-size: 2rem; color: var(--blue); line-height: 1.1; }
+
+  .hero-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 28px; align-items: start; }
+  .eyebrow { font-family: var(--mono); font-size: 0.8rem; font-weight: 700; color: var(--blue); letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 10px; }
+  h1 { font-family: var(--serif); font-size: clamp(2.6rem, 6vw, 4.2rem); line-height: 1.02; margin: 0 0 14px; letter-spacing: -0.03em; }
+  .lead { font-size: 1.08rem; color: var(--muted); margin: 0 0 20px; max-width: 52ch; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .badge { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); }
+  .badge.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+  .badge.red { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+  .badge.green { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+
+  .copy-box {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--card); border: 2px solid var(--ink); border-radius: 6px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 0.82rem; overflow-x: auto;
+  }
+  .copy-box code { white-space: nowrap; color: var(--ink); }
+  .btn {
+    font-family: var(--mono); font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    border: 1.5px solid var(--blue); background: var(--blue); color: #f8f9fa;
+    padding: 6px 12px; border-radius: 4px; white-space: nowrap;
+  }
+  .btn:hover { background: #1e40af; }
+  .btn.ghost { background: var(--card); color: var(--ink); border-color: var(--ink); }
+  .btn.ghost:hover { background: var(--surface); }
+
+  .video-card { background: var(--card); border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; }
+  .video-card video { display: block; width: 100%; height: auto; background: var(--surface); }
+  .video-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+
+  h2 { font-family: var(--serif); font-size: 1.75rem; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 0.96rem; }
+
+  .calc-card { background: var(--card); border: 2px solid var(--ink); border-radius: 8px; padding: 20px; }
+  .calc-inputs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: end; }
+  .iv-group { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; }
+  .iv-title { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; color: var(--blue); margin-bottom: 8px; }
+  .iv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  label { display: block; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); margin-bottom: 4px; }
+  input[type="text"], select {
+    width: 100%; font-family: var(--mono); font-size: 0.92rem; padding: 7px 9px;
+    border: 1.5px solid var(--rule); border-radius: 4px; background: var(--card); color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="text"]:focus, select:focus { outline: none; border-color: var(--blue); }
+  .ops { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .op-btn {
+    width: 42px; height: 42px; font-family: var(--mono); font-size: 1.1rem; font-weight: 700;
+    border: 1.5px solid var(--ink); background: var(--card); color: var(--ink); border-radius: 4px; cursor: pointer;
+  }
+  .op-btn.active { background: var(--blue); border-color: var(--blue); color: #f8f9fa; }
+  .calc-out {
+    margin-top: 16px; padding: 14px; background: var(--surface); border-left: 4px solid var(--blue);
+    border-radius: 4px; font-family: var(--mono); font-variant-numeric: tabular-nums;
+  }
+  .calc-out.err { border-left-color: var(--red); background: var(--red-soft); color: var(--red); }
+  .calc-result { font-size: 1.15rem; font-weight: 700; color: var(--ink); word-break: break-all; }
+  .calc-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 0.82rem; color: var(--muted); }
+  .caliper-wrap { margin-top: 16px; }
+  .caliper-track { position: relative; height: 28px; background: var(--card); border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+  .caliper-band { position: absolute; top: 5px; bottom: 5px; border-radius: 2px; }
+  .caliper-band.a { background: rgba(220, 38, 38, 0.25); border: 1.5px solid var(--red); }
+  .caliper-band.b { background: rgba(29, 78, 216, 0.22); border: 1.5px solid var(--blue); }
+  .caliper-band.r { background: rgba(4, 120, 87, 0.28); border: 2px solid var(--green); top: 2px; bottom: 2px; }
+  .caliper-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-family: var(--mono); font-size: 0.76rem; color: var(--muted); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 2px solid var(--ink); font-size: 0.92rem; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-family: var(--mono); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface); border-bottom: 2px solid var(--ink); }
+  td code { font-family: var(--mono); font-size: 0.82rem; color: var(--blue); background: var(--surface); padding: 2px 5px; border-radius: 3px; word-break: break-word; }
+
+  .issues-list { display: grid; gap: 10px; }
+  .issue-item {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--card); border: 1.5px solid var(--rule); border-left: 4px solid var(--blue);
+    border-radius: 6px; padding: 12px 14px;
+  }
+  .issue-item a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .issue-item a:hover { color: var(--blue); text-decoration: underline; }
+  .issue-num { font-family: var(--mono); font-size: 0.82rem; color: var(--red); margin-right: 8px; }
+
+  footer { margin-top: 36px; padding-top: 18px; border-top: 2px solid var(--ink); font-size: 0.88rem; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+  footer a { color: var(--blue); text-decoration: none; }
+
+  @media (max-width: 820px) {
+    .swiss-row { grid-template-columns: 1fr; gap: 8px; padding: 24px 0; }
+    .swiss-idx strong { display: inline; font-size: 1.2rem; margin-left: 6px; }
+    .hero-grid { grid-template-columns: 1fr; }
+    .calc-inputs { grid-template-columns: 1fr; }
+    .table-wrap { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar"></div>
+<div class="shell">
+  <nav>
+    <a class="brand" href="#">pinch<span>v0.2.0</span></a>
+    <div class="nav-links">
+      <a href="#calculator">Calculator</a>
+      <a href="#api">API</a>
+      <a href="#issues">Send your agent</a>
+      <a href="https://github.com/tedin7/pinch">GitHub</a>
+    </div>
+  </nav>
+
+  <section class="swiss-row">
+    <div class="swiss-idx">01<strong>Q</strong></div>
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow">Exact Rational Interval Arithmetic</p>
+        <h1>pinch</h1>
+        <p class="lead">Pinch real numbers tight between exact rationals. Pure-Blood interval arithmetic, Horner polynomial enclosures, strict rational parsing, and certified claim verification with zero floating-point drift.</p>
+        <div class="badges">
+          <span class="badge blue">caps: []</span>
+          <span class="badge red">no unsafe</span>
+          <span class="badge green">exact Q</span>
+          <span class="badge">MIT</span>
+        </div>
+        <div class="copy-box" style="margin-bottom:10px;">
+          <code id="install-cmd">blood pkg add https://github.com/tedin7/pinch.git --tag v0.2.0 --name pinch</code>
+          <button class="btn" data-copy="install-cmd">Copy</button>
+        </div>
+        <div class="copy-box">
+          <code id="skill-cmd">npx skills add tedin7/pinch</code>
+          <button class="btn ghost" data-copy="skill-cmd">Copy</button>
+        </div>
+      </div>
+      <div class="video-card">
+        <video id="demo-video" autoplay loop muted playsinline preload="metadata" poster="site/share.png">
+          <source src="site/demo.mp4" type="video/mp4">
+        </video>
+        <div class="video-bar">
+          <span>Horner bisection tightening · exact Q</span>
+          <button class="btn ghost" id="video-toggle" type="button">Pause</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="swiss-row" id="calculator">
+    <div class="swiss-idx">02<strong>[a,b]</strong></div>
+    <div>
+      <h2>Exact Rational Interval Calculator</h2>
+      <p class="sub">Runs in exact BigInt fractions — supports integers, fractions (<code>22/7</code>), decimals (<code>-0.25</code>), and scientific notation (<code>1e-3</code>). Division fails cleanly when <code>0</code> lies in the divisor, matching <code>pinch.Interval.div</code>.</p>
+      <div class="calc-card">
+        <div class="calc-inputs">
+          <div class="iv-group">
+            <div class="iv-title">Interval A (red caliper)</div>
+            <div class="iv-pair">
+              <div><label for="a-lo">lo</label><input id="a-lo" type="text" value="1/3"></div>
+              <div><label for="a-hi">hi</label><input id="a-hi" type="text" value="1/2"></div>
+            </div>
+          </div>
+          <div class="ops" role="group" aria-label="Interval operation">
+            <button class="op-btn active" data-op="+" type="button">+</button>
+            <button class="op-btn" data-op="-" type="button">−</button>
+            <button class="op-btn" data-op="*" type="button">×</button>
+            <button class="op-btn" data-op="/" type="button">÷</button>
+          </div>
+          <div class="iv-group">
+            <div class="iv-title">Interval B (blue caliper)</div>
+            <div class="iv-pair">
+              <div><label for="b-lo">lo</label><input id="b-lo" type="text" value="-0.25"></div>
+              <div><label for="b-hi">hi</label><input id="b-hi" type="text" value="0.5"></div>
+            </div>
+          </div>
+        </div>
+        <div class="presets">
+          <button class="btn ghost" type="button" data-preset="1/3,1/2,-0.25,0.5,+">Fractions +</button>
+          <button class="btn ghost" type="button" data-preset="-2,3,-1,4,*">Zero-crossing ×</button>
+          <button class="btn ghost" type="button" data-preset="1,2,1/3,1/2,/">Safe ÷</button>
+          <button class="btn ghost" type="button" data-preset="1,2,-1,1,/">DivByZero guard</button>
+        </div>
+        <div class="calc-out" id="calc-out">
+          <div class="calc-result" id="calc-result">…</div>
+          <div class="calc-meta" id="calc-meta"></div>
+        </div>
+        <div class="caliper-wrap" id="caliper-wrap">
+          <div class="caliper-track">
+            <div class="caliper-band a" id="band-a"></div>
+            <div class="caliper-band b" id="band-b"></div>
+            <div class="caliper-band r" id="band-r"></div>
+          </div>
+          <div class="caliper-legend">
+            <span style="color:var(--red);">■ A</span>
+            <span style="color:var(--blue);">■ B</span>
+            <span style="color:var(--green);">■ A op B</span>
+            <span id="axis-bounds"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="swiss-row" id="api">
+    <div class="swiss-idx">03<strong>fn</strong></div>
+    <div>
+      <h2>You need | You write</h2>
+      <p class="sub">Zero capabilities (<code>caps: []</code>), zero transitive <code>grants</code>, zero <code>unsafe</code>, built on Blood's official <code>rational</code> package.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>You need</th><th>You write</th></tr></thead>
+          <tbody>
+            <tr><td>Parse an exact rational</td><td><code>pinch.parse_rational("22/7")?</code></td></tr>
+            <tr><td>Construct a closed interval</td><td><code>pinch.Interval.parse("0.49", "0.51")?</code></td></tr>
+            <tr><td>Tighten Horner overestimation</td><td><code>let (l, r) = x.bisect(); pinch.eval_poly(c, l).hull(pinch.eval_poly(c, r))</code></td></tr>
+            <tr><td>Exact-image even power</td><td><code>x.pow_u64(2)</code></td></tr>
+            <tr><td>Guarded interval division</td><td><code>a.div(b)?</code> <em>(fails <code>std.DivByZero</code> if 0 ∈ b)</em></td></tr>
+            <tr><td>Certify enclosure vs target</td><td><code>pinch.verify_claim(claim, got, pinch.Target.known(ref))</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="swiss-row" id="issues">
+    <div class="swiss-idx">04<strong>PR</strong></div>
+    <div>
+      <h2>Send your agent</h2>
+      <p class="sub">Live open issues from <code>tedin7/pinch</code>. Copy a ready prompt for your coding agent and open a focused PR.</p>
+      <div class="issues-list" id="issues-list"></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>pinch · MIT License · Independent project, not part of Blood.</span>
+    <span><a href="https://github.com/tedin7/pinch">GitHub</a> · <a href="docs/ROADMAP.md">Roadmap</a> · <a href="SECURITY.md">Security</a> · <a href="llms.txt">llms.txt</a></span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const vid = document.getElementById("demo-video");
+  const vbtn = document.getElementById("video-toggle");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    vid.pause(); vid.removeAttribute("autoplay"); vbtn.textContent = "Play";
+  }
+  vbtn.addEventListener("click", () => {
+    if (vid.paused) { vid.play(); vbtn.textContent = "Pause"; }
+    else { vid.pause(); vbtn.textContent = "Play"; }
+  });
+
+  function copyText(txt, btn) {
+    navigator.clipboard.writeText(txt).then(() => {
+      const old = btn.textContent; btn.textContent = "Copied";
+      setTimeout(() => btn.textContent = old, 1200);
+    });
+  }
+  document.querySelectorAll("[data-copy]").forEach(btn => {
+    btn.addEventListener("click", () => copyText(document.getElementById(btn.dataset.copy).textContent, btn));
+  });
+
+  // Exact BigInt rational arithmetic
+  function bigAbs(a) { return a < 0n ? -a : a; }
+  function gcd(a, b) {
+    a = bigAbs(a); b = bigAbs(b);
+    while (b !== 0n) { const t = a % b; a = b; b = t; }
+    return a === 0n ? 1n : a;
+  }
+  function Q(n, d = 1n) {
+    if (d === 0n) throw new Error("ZeroDenominator");
+    if (d < 0n) { n = -n; d = -d; }
+    const g = gcd(n, d);
+    return { n: n / g, d: d / g };
+  }
+  const qAdd = (a, b) => Q(a.n * b.d + b.n * a.d, a.d * b.d);
+  const qSub = (a, b) => Q(a.n * b.d - b.n * a.d, a.d * b.d);
+  const qMul = (a, b) => Q(a.n * b.n, a.d * b.d);
+  const qDiv = (a, b) => Q(a.n * b.d, a.d * b.n);
+  const qCmp = (a, b) => { const l = a.n * b.d, r = b.n * a.d; return l < r ? -1 : (l > r ? 1 : 0); };
+  const qMin = (xs) => xs.reduce((m, x) => qCmp(x, m) < 0 ? x : m);
+  const qMax = (xs) => xs.reduce((m, x) => qCmp(x, m) > 0 ? x : m);
+  const qStr = (a) => a.d === 1n ? a.n.toString() : `${a.n}/${a.d}`;
+  const qNum = (a) => Number(a.n) / Number(a.d);
+
+  function parseQ(raw) {
+    const s = raw.trim();
+    if (!s) throw new Error("Empty rational");
+    if (s.includes("/")) {
+      const parts = s.split("/");
+      if (parts.length !== 2) throw new Error("Invalid fraction");
+      if (!/^[+-]?\d+$/.test(parts[0]) || !/^[+-]?\d+$/.test(parts[1])) throw new Error("Invalid fraction syntax");
+      return Q(BigInt(parts[0]), BigInt(parts[1]));
+    }
+    const m = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(s);
+    if (!m) throw new Error(`Invalid syntax: "${s}"`);
+    const sign = m[1] === "-" ? -1n : 1n;
+    const intP = m[2] || "0";
+    const fracP = m[3] || m[4] || "";
+    const exp = m[5] ? parseInt(m[5], 10) : 0;
+    if (Math.abs(exp) > 100) throw new Error("Exponent out of demo range [-100, 100]");
+    const digits = BigInt(intP + fracP);
+    const shift = exp - fracP.length;
+    if (shift >= 0) return Q(sign * digits * (10n ** BigInt(shift)), 1n);
+    return Q(sign * digits, 10n ** BigInt(-shift));
+  }
+
+  let op = "+";
+  const ids = ["a-lo", "a-hi", "b-lo", "b-hi"];
+  function render() {
+    const out = document.getElementById("calc-out");
+    const resEl = document.getElementById("calc-result");
+    const metaEl = document.getElementById("calc-meta");
+    const wrap = document.getElementById("caliper-wrap");
+    try {
+      const al = parseQ(document.getElementById("a-lo").value);
+      const ah = parseQ(document.getElementById("a-hi").value);
+      const bl = parseQ(document.getElementById("b-lo").value);
+      const bh = parseQ(document.getElementById("b-hi").value);
+      if (qCmp(al, ah) > 0) throw new Error("InvalidInterval A: lo > hi");
+      if (qCmp(bl, bh) > 0) throw new Error("InvalidInterval B: lo > hi");
+      let rl, rh;
+      if (op === "+") { rl = qAdd(al, bl); rh = qAdd(ah, bh); }
+      else if (op === "-") { rl = qSub(al, bh); rh = qSub(ah, bl); }
+      else if (op === "*") {
+        const cs = [qMul(al, bl), qMul(al, bh), qMul(ah, bl), qMul(ah, bh)];
+        rl = qMin(cs); rh = qMax(cs);
+      } else {
+        if (qCmp(bl, Q(0n)) <= 0 && qCmp(bh, Q(0n)) >= 0) throw new Error("std.DivByZero: divisor interval B contains 0");
+        const cs = [qDiv(al, bl), qDiv(al, bh), qDiv(ah, bl), qDiv(ah, bh)];
+        rl = qMin(cs); rh = qMax(cs);
+      }
+      const w = qSub(rh, rl);
+      const mid = qDiv(qAdd(rl, rh), Q(2n));
+      out.classList.remove("err");
+      resEl.textContent = `[${qStr(rl)}, ${qStr(rh)}]`;
+      metaEl.innerHTML = `<span>width: <strong>${qStr(w)}</strong> (${qNum(w).toFixed(4)})</span><span>midpoint: <strong>${qStr(mid)}</strong></span><span>≈ [${qNum(rl).toFixed(4)}, ${qNum(rh).toFixed(4)}]</span><span>zero drift ✓</span>`;
+
+      const vals = [qNum(al), qNum(ah), qNum(bl), qNum(bh), qNum(rl), qNum(rh)];
+      let mn = Math.min(...vals), mx = Math.max(...vals);
+      const pad = Math.max(0.25, (mx - mn) * 0.12);
+      mn -= pad; mx += pad;
+      const span = mx - mn;
+      const place = (el, lo, hi) => {
+        el.style.left = ((lo - mn) / span * 100).toFixed(2) + "%";
+        el.style.width = Math.max(1.2, (hi - lo) / span * 100).toFixed(2) + "%";
+      };
+      place(document.getElementById("band-a"), qNum(al), qNum(ah));
+      place(document.getElementById("band-b"), qNum(bl), qNum(bh));
+      place(document.getElementById("band-r"), qNum(rl), qNum(rh));
+      document.getElementById("axis-bounds").textContent = `axis: [${mn.toFixed(2)}, ${mx.toFixed(2)}]`;
+      wrap.style.display = "block";
+    } catch (e) {
+      out.classList.add("err");
+      resEl.textContent = e.message;
+      metaEl.textContent = "Matches pinch's fail-closed error contract.";
+      wrap.style.display = "none";
+    }
+  }
+  ids.forEach(id => document.getElementById(id).addEventListener("input", render));
+  document.querySelectorAll(".op-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".op-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); op = b.dataset.op; render();
+    });
+  });
+  document.querySelectorAll("[data-preset]").forEach(b => {
+    b.addEventListener("click", () => {
+      const [a0, a1, b0, b1, o] = b.dataset.preset.split(",");
+      document.getElementById("a-lo").value = a0;
+      document.getElementById("a-hi").value = a1;
+      document.getElementById("b-lo").value = b0;
+      document.getElementById("b-hi").value = b1;
+      op = o;
+      document.querySelectorAll(".op-btn").forEach(x => x.classList.toggle("active", x.dataset.op === op));
+      render();
+    });
+  });
+  render();
+
+  // Open issues widget
+  const fallback = [
+    { number: 6, title: "Add certified interval bisection root isolation for univariate polynomials", html_url: "https://github.com/tedin7/pinch/issues/6" },
+    { number: 5, title: "Add enclose_poly_subdivide helper to tighten Horner overestimation", html_url: "https://github.com/tedin7/pinch/issues/5" },
+    { number: 4, title: "Add exact outward-rounded decimal enclosure formatting (to_decimal_enclosure)", html_url: "https://github.com/tedin7/pinch/issues/4" },
+    { number: 3, title: "Add poly_deriv, poly_add, and poly_mul helpers in poly.blood", html_url: "https://github.com/tedin7/pinch/issues/3" },
+    { number: 2, title: "Add min, max, mig, mag, and distance convenience methods on Interval", html_url: "https://github.com/tedin7/pinch/issues/2" }
+  ];
+  function drawIssues(items) {
+    const root = document.getElementById("issues-list");
+    root.innerHTML = "";
+    items.filter(i => !i.pull_request).forEach(it => {
+      const row = document.createElement("div");
+      row.className = "issue-item";
+      const prompt = `Clone https://github.com/tedin7/pinch, read AGENTS.md and JOIN.md, implement issue #${it.number} ("${it.title}") with exact rational tests (zero caps, zero unsafe), run blood check --all-errors, blood lint, and BLOOD_NO_VERDICT_CACHE=1 blood test --release, then open a PR.`;
+      const left = document.createElement("div");
+      const num = document.createElement("span"); num.className = "issue-num"; num.textContent = "#" + it.number;
+      const a = document.createElement("a"); a.href = it.html_url; a.target = "_blank"; a.rel = "noopener"; a.textContent = it.title;
+      left.append(num, a);
+      const btn = document.createElement("button"); btn.className = "btn"; btn.type = "button"; btn.textContent = "Copy agent prompt";
+      btn.addEventListener("click", () => copyText(prompt, btn));
+      row.append(left, btn);
+      root.append(row);
+    });
+  }
+  drawIssues(fallback);
+  fetch("https://api.github.com/repos/tedin7/pinch/issues?state=open&per_page=10")
+    .then(r => r.ok ? r.json() : null)
+    .then(data => { if (Array.isArray(data) && data.length) drawIssues(data); })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>
